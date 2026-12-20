@@ -1,0 +1,126 @@
+import os
+import tempfile
+from pathlib import Path
+from typing import Optional
+
+import pandas as pd
+import plotly.io as pio
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
+from fastapi.encoders import jsonable_encoder
+
+from reports.pdf_generator import markdown_to_pdf
+
+app = FastAPI(title="SectorIQ API", version="1.0.0")
+
+origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+)
+
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "sectoriq-api"}
+
+
+@app.post("/api/research")
+def run_research(payload: dict):
+    query = str(payload.get("query", "")).strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="Research objective is required.")
+    if len(query) > 2000:
+        raise HTTPException(status_code=400, detail="Research objective must be 2,000 characters or fewer.")
+
+    try:
+        from agent.research_agent import research
+        result = research(query)
+        return jsonable_encoder({
+            "report": result.get("report", ""),
+            "execution_trace": result.get("execution_trace", []),
+        })
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Research failed: {str(exc)}") from exc
+
+
+@app.post("/api/analyze")
+async def analyze_dataset(
+    file: UploadFile = File(...),
+    time_column: Optional[str] = Form(None),
+    category_column: Optional[str] = Form(None),
+    value_column: Optional[str] = Form(None),
+    total_column: Optional[str] = Form(None),
+):
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Upload a CSV, XLS, or XLSX file.")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds the 15 MB upload limit.")
+
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp:
+            temp.write(content)
+            temp_path = temp.name
+
+        from analysis.pipeline import run_analysis
+        result = run_analysis(
+            file_path=temp_path,
+            time_column=time_column or None,
+            category_column=category_column or None,
+            value_column=value_column or None,
+            total_column=total_column or None,
+        )
+
+        dataframe = result["dataframe"]
+        chart_json = {
+            name: pio.to_json(figure, validate=True)
+            for name, figure in result.get("charts", {}).items()
+        }
+        return jsonable_encoder({
+            "filename": file.filename,
+            "row_count": len(dataframe),
+            "column_count": len(dataframe.columns),
+            "columns": dataframe.columns.tolist(),
+            "preview": dataframe.head(10).to_dict(orient="records"),
+            "summary": result.get("summary", {}),
+            "metrics": result.get("metrics", {}),
+            "charts": chart_json,
+        })
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Dataset analysis failed: {str(exc)}") from exc
+    finally:
+        await file.close()
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
+
+
+@app.post("/api/reports/research.pdf")
+def export_research_pdf(payload: dict):
+    report = str(payload.get("report", "")).strip()
+    if not report:
+        raise HTTPException(status_code=400, detail="There is no research report to export.")
+    pdf_bytes = markdown_to_pdf("SectorIQ Research Report", report)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="SectorIQ_Research_Report.pdf"'},
+    )
