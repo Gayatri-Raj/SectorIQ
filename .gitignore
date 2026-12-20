@@ -12,3 +12,30 @@ __pycache__/
 data/documents/
 data/processed/
 data/sample/
+
+# Node / Next.js frontend
+node_modules/
+.next/
+out/
+.vercel/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Local environment files
+.env.*
+!.env.example
+.env.local
+
+# Python backend runtime
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local datasets and generated vector database
+data/chroma_db/
+data/documents/
+data/processed/
+data/sample/
