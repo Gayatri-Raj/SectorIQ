@@ -74,8 +74,8 @@ export default function Home() {
     <main className="app-shell">
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="brand">
-          <div className="brand-mark"><Globe2 size={21} /></div>
-          <div><div className="brand-name">Sector<span>IQ</span></div><div className="brand-caption">GLOBAL INTELLIGENCE</div></div>
+          <div className="brand-mark">S</div>
+          <div><div className="brand-name">Sector<span>IQ</span></div><div className="brand-caption">INDUSTRY INTELLIGENCE</div></div>
           <button className="mobile-close" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={18} /></button>
         </div>
 
@@ -103,18 +103,18 @@ export default function Home() {
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={20} /></button>
           <div className="breadcrumbs">Workspace <ChevronRight size={14} /> <strong>{workspace === "research" ? "Sector Research" : "Quantitative Analysis"}</strong></div>
-          <div className="topbar-right"><span className="system-status"><i /> Systems operational</span><button className="icon-button" aria-label="Notifications"><Bell size={18} /></button><div className="top-avatar">S</div></div>
+          <div className="topbar-right"><span className="system-status"><i /> Workspace ready</span></div>
         </header>
 
         <div className="content-wrap">
           <section className="hero">
             <div className="hero-pattern" />
-            <div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line" /> INTELLIGENCE, IN CONTEXT</div><h1>See the bigger picture.<br /><em>Understand every sector.</em></h1><p>Bring together market signals, industry research, and data-driven perspectives — all in one place.</p></div>
+            <div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line" /> SECTORIQ INTELLIGENCE</div><h1>Clarity across<br /><em>every industry.</em></h1><p>Research markets, understand competitive landscapes, and turn industry data into informed decisions.</p></div>
             <div className="hero-graphic"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="globe-core"><Globe2 size={54} strokeWidth={1.1} /></div><span className="orbit-node node-a" /><span className="orbit-node node-b" /><span className="orbit-node node-c" /></div>
-            <div className="hero-foot"><span><Sparkles size={14} /> AI-powered sector intelligence</span><span>RESEARCH · ANALYSIS · INSIGHT</span></div>
+            <div className="hero-foot"><span>Independent research workspace</span><span>RESEARCH · DATA · PERSPECTIVE</span></div>
           </section>
 
-          <div className="page-heading"><div><div className="section-kicker">{workspace === "research" ? "DISCOVER & UNDERSTAND" : "MEASURE & COMPARE"}</div><h2>{workspace === "research" ? "Sector research" : "Quantitative analysis"}</h2><p>{workspace === "research" ? "Explore industries with evidence-backed AI research." : "Turn structured datasets into meaningful market insights."}</p></div><button className="date-chip"><Activity size={15} /> Live workspace <ChevronDown size={14} /></button></div>
+          <div className="page-heading"><div><div className="section-kicker">{workspace === "research" ? "DISCOVER & UNDERSTAND" : "MEASURE & COMPARE"}</div><h2>{workspace === "research" ? "Sector research" : "Quantitative analysis"}</h2><p>{workspace === "research" ? "Explore industries through structured research and reliable evidence." : "Turn structured datasets into meaningful market insights."}</p></div><button className="date-chip"><Activity size={15} /> Live workspace <ChevronDown size={14} /></button></div>
 
           {workspace === "research" ? (
             <div className="research-grid">
