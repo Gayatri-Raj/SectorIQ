@@ -30,7 +30,7 @@ export default function Home() {
   const [researchResult, setResearchResult] = useState<{report:string; execution_trace: Array<{type:string;tool:string;arguments?:Record<string,unknown>}>} | null>(null);
   const [researchLoading, setResearchLoading] = useState(false);
   const [researchError, setResearchError] = useState("");
-  const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\\/$/, "");
+  const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
 
   async function submitResearch() {
     if (!query.trim()) return;
