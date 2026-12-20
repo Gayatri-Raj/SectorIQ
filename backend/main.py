@@ -127,7 +127,7 @@ async def analyze_dataset(
 
         dataframe = result["dataframe"]
         chart_json = {
-            name: pio.to_json(figure, validate=True)
+            name: json.loads(pio.to_json(figure, validate=True))
             for name, figure in result.get("charts", {}).items()
         }
         return jsonable_encoder({
