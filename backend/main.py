@@ -126,6 +126,7 @@ async def analyze_dataset(
             category_column=category_column or None,
             value_column=value_column or None,
             total_column=total_column or None,
+            include_profile=False,
         )
 
         dataframe = result["dataframe"]
