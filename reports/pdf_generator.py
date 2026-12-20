@@ -57,12 +57,12 @@ def markdown_to_pdf(title: str, markdown_text: str) -> bytes:
             story.append(Paragraph(html.escape(line[prefix:]), heading_style))
         elif line.startswith(("- ", "* ")):
             story.append(Paragraph("&#8226; " + html.escape(line[2:]), bullet_style))
-        elif re.match(r"^\\d+[.)]\\s+", line):
+        elif re.match(r"^\d+[.)]\s+", line):
             story.append(Paragraph(html.escape(line), bullet_style))
         else:
             content = html.escape(line)
-            content = re.sub(r"\\*\\*(.*?)\\*\\*", r"<b>\\1</b>", content)
-            content = re.sub(r"\\*(.*?)\\*", r"<i>\\1</i>", content)
+            content = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", content)
+            content = re.sub(r"\*(.*?)\*", r"<i>\1</i>", content)
             story.append(Paragraph(content, body_style))
     document.build(story)
     return buffer.getvalue()
