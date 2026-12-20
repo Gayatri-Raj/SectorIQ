@@ -9,4 +9,6 @@ __pycache__/
 *.pyc
 
 # Local data
-data/
+data/documents/
+data/processed/
+data/sample/
