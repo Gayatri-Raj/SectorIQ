@@ -18,6 +18,30 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
   const [fileName, setFileName] = useState("");
+  const [researchResult, setResearchResult] = useState<{report:string; execution_trace: Array<{type:string;tool:string;arguments?:Record<string,unknown>}>} | null>(null);
+  const [researchLoading, setResearchLoading] = useState(false);
+  const [researchError, setResearchError] = useState("");
+  const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\\/$/, "");
+
+  async function submitResearch() {
+    if (!query.trim()) return;
+    setResearchLoading(true); setResearchError(""); setResearchResult(null);
+    try {
+      const response = await fetch(`${apiBase}/api/research`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: query.trim() }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || "Research request failed.");
+      setResearchResult(payload);
+    } catch (error) { setResearchError(error instanceof Error ? error.message : "Unable to reach the SectorIQ API."); }
+    finally { setResearchLoading(false); }
+  }
+
+  async function downloadReport() {
+    if (!researchResult?.report) return;
+    const response = await fetch(`${apiBase}/api/reports/research.pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report: researchResult.report }) });
+    if (!response.ok) { setResearchError("PDF export failed. Please try again."); return; }
+    const blob = await response.blob(); const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url; link.download = "SectorIQ_Research_Report.pdf"; link.click(); URL.revokeObjectURL(url);
+  }
 
   return (
     <main className="app-shell">
@@ -73,14 +97,15 @@ export default function Home() {
                 <textarea id="research-query" value={query} onChange={e => setQuery(e.target.value)} placeholder="e.g. Analyse the global semiconductor industry, focusing on market size, growth drivers, competitive landscape, and emerging trends..." />
                 <div className="prompt-hint"><Sparkles size={14} /> Be specific about geography, timeframe, and the questions that matter.</div>
                 <div className="field-footer"><span><span className="live-dot" /> Research agent ready</span><span>{query.length}/2,000</span></div>
-                <button className="primary-button" disabled={!query.trim()}><Sparkles size={16} /> Generate research <ArrowUpRight size={16} /></button>
+                <button className="primary-button" disabled={!query.trim() || researchLoading} onClick={submitResearch}><Sparkles size={16} /> {researchLoading ? "Researching..." : "Generate research"} <ArrowUpRight size={16} /></button>
+                {researchError && <p className="error-message">{researchError}</p>}
                 <div className="example-block"><div className="field-label">TRY AN EXAMPLE</div><button onClick={() => setQuery("Analyse the global renewable energy sector, including market size, growth outlook, key players, policy developments, and investment trends.")}>Global renewable energy outlook <ArrowUpRight size={13} /></button><button onClick={() => setQuery("Assess the global healthcare industry, focusing on digital health adoption, major market segments, growth drivers, and risks.")}>Healthcare industry landscape <ArrowUpRight size={13} /></button></div>
               </section>
 
               <section className="surface output-card">
-                <div className="output-top"><div><div className="field-label">RESEARCH OUTPUT</div><h3>Your intelligence brief</h3></div><span className="draft-tag">AWAITING INPUT</span></div>
-                <div className="empty-output"><div className="empty-illustration"><div className="empty-ring ring-one" /><div className="empty-ring ring-two" /><FileText size={30} /></div><h3>Your report will appear here</h3><p>Submit a research objective to generate a structured sector intelligence report, backed by web research and your indexed documents.</p><div className="output-features"><span><Search size={14} /> Web research</span><span><BookOpen size={14} /> Document evidence</span><span><TrendingUp size={14} /> Market insights</span></div></div>
-                <div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
+                <div className="output-top"><div><div className="field-label">RESEARCH OUTPUT</div><h3>{researchResult ? "Your intelligence brief" : "Your intelligence brief"}</h3></div><span className="draft-tag">{researchLoading ? "IN PROGRESS" : researchResult ? "REPORT READY" : "AWAITING INPUT"}</span></div>
+                {researchResult ? <div className="report-content"><div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>{activeTab === "Summary" || activeTab === "Report" ? <article className="markdown-report">{researchResult.report}</article> : activeTab === "Key Insights" ? <div className="trace-list">{researchResult.execution_trace.map((step, index) => <div key={index}><strong>{step.type}: {step.tool}</strong><p>{step.arguments ? JSON.stringify(step.arguments) : "Tool completed."}</p></div>)}</div> : <p className="report-placeholder">Visualizations returned by the research agent will be displayed here when available.</p>}<button className="download-button" onClick={downloadReport}><FileText size={15}/> Download report as PDF</button></div> : <div className="empty-output"><div className="empty-illustration"><div className="empty-ring ring-one" /><div className="empty-ring ring-two" /><FileText size={30} /></div><h3>{researchLoading ? "Research is underway" : "Your report will appear here"}</h3><p>Submit a research objective to generate a structured sector intelligence report, backed by web research and your indexed documents.</p><div className="output-features"><span><Search size={14} /> Web research</span><span><BookOpen size={14} /> Document evidence</span><span><TrendingUp size={14} /> Market insights</span></div></div>}
+                {!researchResult && <div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>}
               </section>
             </div>
           ) : (
