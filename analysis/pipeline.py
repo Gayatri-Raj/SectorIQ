@@ -18,7 +18,8 @@ def run_analysis(
     time_column: str = None,
     category_column: str = None,
     value_column: str = None,
-    total_column: str = None
+    total_column: str = None,
+    include_profile: bool = True
 ) -> dict:
     """
     Run an industry-independent quantitative analysis pipeline.
@@ -29,7 +30,7 @@ def run_analysis(
 
     dataframe = load_dataset(file_path)
 
-    profile = generate_profile(dataframe)
+    profile = generate_profile(dataframe) if include_profile else None
     summary = analyze_dataset(dataframe)
 
     metrics = {}
