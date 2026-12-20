@@ -1,6 +1,5 @@
 
 from analysis.data_loader import load_dataset
-from analysis.data_profiler import generate_profile
 from analysis.data_analyzer import generate_analysis as analyze_dataset
 from analysis.metrics import (
     calculate_growth_rate,
@@ -30,7 +29,11 @@ def run_analysis(
 
     dataframe = load_dataset(file_path)
 
-    profile = generate_profile(dataframe) if include_profile else None
+    if include_profile:
+        from analysis.data_profiler import generate_profile
+        profile = generate_profile(dataframe)
+    else:
+        profile = None
     summary = analyze_dataset(dataframe)
 
     metrics = {}
