@@ -44,7 +44,20 @@ export default function Home() {
     finally { setResearchLoading(false); }
   }
 
-  async function previewDataset(file: File | null) {\n    setSelectedFile(file); setDatasetPreview(null); setQuantResult(null); setQuantError(""); setFileName(file?.name || "");\n    if (!file) return;\n    const body = new FormData(); body.append("file", file);\n    try { const response = await fetch(`${apiBase}/api/preview`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Could not read this dataset."); setDatasetPreview(payload); const numeric = payload.numeric_columns || []; const cols = payload.columns || []; setTimeColumn(cols.some((c:string)=>/year|date|period|quarter/i.test(c)) ? cols.find((c:string)=>/year|date|period|quarter/i.test(c)) : ""); setCategoryColumn(cols.find((c:string)=>!numeric.includes(c)) || ""); setValueColumn(numeric[0] || ""); setTotalColumn(""); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to preview dataset."); }\n  }\n\n  async function runQuantAnalysis() {\n    if (!selectedFile || !valueColumn) return; setQuantLoading(true); setQuantError(""); setQuantResult(null);\n    const body = new FormData(); body.append("file", selectedFile); body.append("time_column", timeColumn); body.append("category_column", categoryColumn); body.append("value_column", valueColumn); body.append("total_column", totalColumn);\n    try { const response = await fetch(`${apiBase}/api/analyze`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Analysis failed."); setQuantResult(payload); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to analyse dataset."); } finally { setQuantLoading(false); }\n  }\n\n  async function downloadReport() {
+  async function previewDataset(file: File | null) {
+    setSelectedFile(file); setDatasetPreview(null); setQuantResult(null); setQuantError(""); setFileName(file?.name || "");
+    if (!file) return;
+    const body = new FormData(); body.append("file", file);
+    try { const response = await fetch(`${apiBase}/api/preview`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Could not read this dataset."); setDatasetPreview(payload); const numeric = payload.numeric_columns || []; const cols = payload.columns || []; setTimeColumn(cols.some((c:string)=>/year|date|period|quarter/i.test(c)) ? cols.find((c:string)=>/year|date|period|quarter/i.test(c)) : ""); setCategoryColumn(cols.find((c:string)=>!numeric.includes(c)) || ""); setValueColumn(numeric[0] || ""); setTotalColumn(""); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to preview dataset."); }
+  }
+
+  async function runQuantAnalysis() {
+    if (!selectedFile || !valueColumn) return; setQuantLoading(true); setQuantError(""); setQuantResult(null);
+    const body = new FormData(); body.append("file", selectedFile); body.append("time_column", timeColumn); body.append("category_column", categoryColumn); body.append("value_column", valueColumn); body.append("total_column", totalColumn);
+    try { const response = await fetch(`${apiBase}/api/analyze`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Analysis failed."); setQuantResult(payload); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to analyse dataset."); } finally { setQuantLoading(false); }
+  }
+
+  async function downloadReport() {
     if (!researchResult?.report) return;
     const response = await fetch(`${apiBase}/api/reports/research.pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report: researchResult.report }) });
     if (!response.ok) { setResearchError("PDF export failed. Please try again."); return; }
