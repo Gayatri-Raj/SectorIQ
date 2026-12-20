@@ -1,6 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+const Plot = dynamic(() => import("react-plotly.js"), { ssr: false });
 import {
   Activity, ArrowUpRight, BarChart3, Bell, BookOpen, ChevronDown, ChevronRight,
   CircleHelp, FileText, Globe2, Layers3, Menu, Search, Settings2, Sparkles,
@@ -126,16 +131,38 @@ export default function Home() {
 
               <section className="surface output-card">
                 <div className="output-top"><div><div className="field-label">RESEARCH OUTPUT</div><h3>{researchResult ? "Your intelligence brief" : "Your intelligence brief"}</h3></div><span className="draft-tag">{researchLoading ? "IN PROGRESS" : researchResult ? "REPORT READY" : "AWAITING INPUT"}</span></div>
-                {researchResult ? <div className="report-content"><div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>{activeTab === "Summary" || activeTab === "Report" ? <article className="markdown-report">{researchResult.report}</article> : activeTab === "Key Insights" ? <div className="trace-list">{researchResult.execution_trace.map((step, index) => <div key={index}><strong>{step.type}: {step.tool}</strong><p>{step.arguments ? JSON.stringify(step.arguments) : "Tool completed."}</p></div>)}</div> : <p className="report-placeholder">Visualizations returned by the research agent will be displayed here when available.</p>}<button className="download-button" onClick={downloadReport}><FileText size={15}/> Download report as PDF</button></div> : <div className="empty-output"><div className="empty-illustration"><div className="empty-ring ring-one" /><div className="empty-ring ring-two" /><FileText size={30} /></div><h3>{researchLoading ? "Research is underway" : "Your report will appear here"}</h3><p>Submit a research objective to generate a structured sector intelligence report, backed by web research and your indexed documents.</p><div className="output-features"><span><Search size={14} /> Web research</span><span><BookOpen size={14} /> Document evidence</span><span><TrendingUp size={14} /> Market insights</span></div></div>}
+                {researchResult ? <div className="report-content"><div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>{activeTab === "Summary" || activeTab === "Report" ? <article className="markdown-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{researchResult.report}</ReactMarkdown></article> : activeTab === "Key Insights" ? <div className="trace-list">{researchResult.execution_trace.map((step, index) => <div key={index}><strong>{step.type}: {step.tool}</strong><p>{step.arguments ? JSON.stringify(step.arguments) : "Tool completed."}</p></div>)}</div> : <p className="report-placeholder">Visualizations returned by the research agent will be displayed here when available.</p>}<button className="download-button" onClick={downloadReport}><FileText size={15}/> Download report as PDF</button></div> : <div className="empty-output"><div className="empty-illustration"><div className="empty-ring ring-one" /><div className="empty-ring ring-two" /><FileText size={30} /></div><h3>{researchLoading ? "Research is underway" : "Your report will appear here"}</h3><p>Submit a research objective to generate a structured sector intelligence report, backed by web research and your indexed documents.</p><div className="output-features"><span><Search size={14} /> Web research</span><span><BookOpen size={14} /> Document evidence</span><span><TrendingUp size={14} /> Market insights</span></div></div>}
                 {!researchResult && <div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>}
               </section>
             </div>
           ) : (
             <section className="surface quant-card">
-              <div className="surface-heading"><div className="surface-icon violet"><BarChart3 size={18} /></div><div><h3>Dataset analysis</h3><p>Upload a CSV or Excel file to begin quantitative analysis.</p></div></div>
-              <label className="upload-zone"><input type="file" accept=".csv,.xlsx,.xls" onChange={e => setFileName(e.target.files?.[0]?.name ?? "")} /><UploadCloud size={28} /><strong>{fileName || "Drop your dataset here, or browse files"}</strong><span>CSV, XLS, XLSX · Maximum size depends on backend configuration</span></label>
-              <div className="quant-note"><Sparkles size={15} /> Column mapping, dataset profiling, growth metrics, market share, and visualisations will be available after upload.</div>
-              <button className="primary-button" disabled={!fileName}><BarChart3 size={16} /> Analyse dataset <ArrowUpRight size={16} /></button>
+              <div className="surface-heading"><div className="surface-icon violet"><BarChart3 size={18} /></div><div><h3>Dataset analysis</h3><p>Upload a CSV or Excel file to profile, measure, and compare market data.</p></div></div>
+              <label className="upload-zone"><input type="file" accept=".csv,.xlsx,.xls" onChange={e => previewDataset(e.target.files?.[0] || null)} /><UploadCloud size={28} /><strong>{fileName || "Drop your dataset here, or browse files"}</strong><span>CSV, XLS, XLSX · Maximum 15 MB</span></label>
+              {quantError && <p className="error-message">{quantError}</p>}
+              {datasetPreview && <div className="dataset-config">
+                <div className="dataset-meta">{datasetPreview.rows.toLocaleString()} rows · {datasetPreview.columns.length} columns</div>
+                <h4>Map your dataset columns</h4>
+                <div className="mapping-grid">
+                  <label>Time / Period<select value={timeColumn} onChange={e=>setTimeColumn(e.target.value)}><option value="">Not selected</option>{datasetPreview.columns.map((c:string)=><option key={c} value={c}>{c}</option>)}</select></label>
+                  <label>Category / Entity<select value={categoryColumn} onChange={e=>setCategoryColumn(e.target.value)}><option value="">Not selected</option>{datasetPreview.columns.map((c:string)=><option key={c} value={c}>{c}</option>)}</select></label>
+                  <label>Numeric value *<select value={valueColumn} onChange={e=>setValueColumn(e.target.value)}><option value="">Select numeric column</option>{datasetPreview.numeric_columns.map((c:string)=><option key={c} value={c}>{c}</option>)}</select></label>
+                  <label>Total market value<select value={totalColumn} onChange={e=>setTotalColumn(e.target.value)}><option value="">Not selected</option>{datasetPreview.numeric_columns.filter((c:string)=>c!==valueColumn).map((c:string)=><option key={c} value={c}>{c}</option>)}</select></label>
+                </div>
+                <div className="preview-table"><strong>Dataset preview</strong><pre>{JSON.stringify(datasetPreview.preview,null,2)}</pre></div>
+                <button className="primary-button" disabled={!valueColumn || quantLoading} onClick={runQuantAnalysis}><BarChart3 size={16}/>{quantLoading ? "Analysing dataset..." : "Run quantitative analysis"}<ArrowUpRight size={16}/></button>
+              </div>}
+              {quantResult && <div className="quant-results">
+                <div className="analysis-heading"><div><h3>Analysis results</h3><p>{quantResult.row_count} records · {quantResult.column_count} columns</p></div><span className="draft-tag">COMPLETE</span></div>
+                <div className="metric-grid">
+                  <div><span>Records</span><strong>{quantResult.row_count}</strong></div>
+                  <div><span>Growth rate</span><strong>{quantResult.metrics?.growth_rate == null ? "—" : `${quantResult.metrics.growth_rate}%`}</strong></div>
+                  <div><span>CAGR</span><strong>{quantResult.metrics?.cagr == null ? "—" : `${quantResult.metrics.cagr}%`}</strong></div>
+                </div>
+                <h4>Summary</h4><pre>{JSON.stringify(quantResult.summary,null,2)}</pre>
+                {Object.entries(quantResult.charts || {}).map(([name,figure]:[string,any])=><div className="plot-card" key={name}><h4>{name.replaceAll("_"," ")}</h4><Plot data={figure.data || []} layout={{...figure.layout,autosize:true,margin:{l:48,r:20,t:35,b:45}}} config={{responsive:true,displaylogo:false}} useResizeHandler style={{width:"100%",height:"360px"}} /></div>)}
+                <h4>Data preview</h4><div className="preview-table"><pre>{JSON.stringify(quantResult.preview,null,2)}</pre></div>
+              </div>}
             </section>
           )}
 
