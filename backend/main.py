@@ -1,4 +1,5 @@
 import os
+import json
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -53,6 +54,42 @@ def run_research(payload: dict):
         })
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Research failed: {str(exc)}") from exc
+
+
+@app.post("/api/preview")
+async def preview_dataset(file: UploadFile = File(...)):
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Upload a CSV, XLS, or XLSX file.")
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds the 15 MB upload limit.")
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp:
+            temp.write(content)
+            temp_path = temp.name
+        dataframe = pd.read_csv(temp_path) if suffix == ".csv" else pd.read_excel(temp_path)
+        if dataframe.empty:
+            raise HTTPException(status_code=400, detail="The uploaded dataset is empty.")
+        numeric_columns = dataframe.select_dtypes(include="number").columns.tolist()
+        return {
+            "filename": file.filename,
+            "rows": int(len(dataframe)),
+            "columns": [str(c) for c in dataframe.columns],
+            "numeric_columns": [str(c) for c in numeric_columns],
+            "preview": json.loads(dataframe.head(8).to_json(orient="records", date_format="iso")),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read dataset: {exc}") from exc
+    finally:
+        await file.close()
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
 
 
 @app.post("/api/analyze")
