@@ -41,15 +41,52 @@ export default function Home() {
     return apiBase;
   }
 
+  // Render Free services can sleep after inactivity. Wake the API before
+  // sending work, and tolerate the documented cold-start window.
+  async function waitForApiReady() {
+    const healthUrl = `${requireApiBase()}/health`;
+    const deadline = Date.now() + 90000;
+    let lastError: unknown = null;
+
+    while (Date.now() < deadline) {
+      try {
+        const response = await fetch(healthUrl, {
+          method: "GET",
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (response.ok) return;
+        lastError = new Error(`API health check returned HTTP ${response.status}`);
+      } catch (error) {
+        lastError = error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 2500));
+    }
+
+    throw new Error(
+      lastError instanceof Error
+        ? `The SectorIQ API did not become ready within 90 seconds. Last check: ${lastError.message}`
+        : "The SectorIQ API did not become ready within 90 seconds."
+    );
+  }
+
   async function submitResearch() {
     if (!query.trim()) return;
     setResearchLoading(true); setResearchError(""); setResearchResult(null);
     try {
-      const response = await fetch(`${requireApiBase()}/api/research`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: query.trim() }) });
+      await waitForApiReady();
+      const response = await fetch(`${requireApiBase()}/api/research`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: query.trim() }),
+        signal: AbortSignal.timeout(180000),
+      });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.detail || "Research request failed.");
+      if (!response.ok) throw new Error(payload.detail || `Research request failed (HTTP ${response.status}).`);
       setResearchResult(payload);
-    } catch (error) { setResearchError(error instanceof TypeError ? `Could not connect to the SectorIQ API at ${apiBase || "an unconfigured URL"}. Check the Vercel API URL and Render CORS settings.` : error instanceof Error ? error.message : "Unable to reach the SectorIQ API."); }
+    } catch (error) {
+      setResearchError(error instanceof Error ? error.message : "Unable to reach the SectorIQ API. Please try again.");
+    }
     finally { setResearchLoading(false); }
   }
 
@@ -57,18 +94,19 @@ export default function Home() {
     setSelectedFile(file); setDatasetPreview(null); setQuantResult(null); setQuantError(""); setFileName(file?.name || "");
     if (!file) return;
     const body = new FormData(); body.append("file", file);
-    try { const response = await fetch(`${requireApiBase()}/api/preview`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Could not read this dataset."); setDatasetPreview(payload); const numeric = payload.numeric_columns || []; const cols = payload.columns || []; setTimeColumn(cols.some((c:string)=>/year|date|period|quarter/i.test(c)) ? cols.find((c:string)=>/year|date|period|quarter/i.test(c)) : ""); setCategoryColumn(cols.find((c:string)=>!numeric.includes(c)) || ""); setValueColumn(numeric[0] || ""); setTotalColumn(""); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to preview dataset."); }
+    try { await waitForApiReady(); const response = await fetch(`${requireApiBase()}/api/preview`, { method: "POST", body, signal: AbortSignal.timeout(60000) }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Could not read this dataset."); setDatasetPreview(payload); const numeric = payload.numeric_columns || []; const cols = payload.columns || []; setTimeColumn(cols.some((c:string)=>/year|date|period|quarter/i.test(c)) ? cols.find((c:string)=>/year|date|period|quarter/i.test(c)) : ""); setCategoryColumn(cols.find((c:string)=>!numeric.includes(c)) || ""); setValueColumn(numeric[0] || ""); setTotalColumn(""); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to preview dataset."); }
   }
 
   async function runQuantAnalysis() {
     if (!selectedFile || !valueColumn) return; setQuantLoading(true); setQuantError(""); setQuantResult(null);
     const body = new FormData(); body.append("file", selectedFile); body.append("time_column", timeColumn); body.append("category_column", categoryColumn); body.append("value_column", valueColumn); body.append("total_column", totalColumn);
-    try { const response = await fetch(`${requireApiBase()}/api/analyze`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Analysis failed."); setQuantResult(payload); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to analyse dataset."); } finally { setQuantLoading(false); }
+    try { await waitForApiReady(); const response = await fetch(`${requireApiBase()}/api/analyze`, { method: "POST", body, signal: AbortSignal.timeout(180000) }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Analysis failed."); setQuantResult(payload); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to analyse dataset."); } finally { setQuantLoading(false); }
   }
 
   async function downloadReport() {
     if (!researchResult?.report) return;
-    const response = await fetch(`${requireApiBase()}/api/reports/research.pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report: researchResult.report }) });
+    await waitForApiReady();
+    const response = await fetch(`${requireApiBase()}/api/reports/research.pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report: researchResult.report }), signal: AbortSignal.timeout(60000) });
     if (!response.ok) { setResearchError("PDF export failed. Please try again."); return; }
     const blob = await response.blob(); const url = URL.createObjectURL(blob);
     const link = document.createElement("a"); link.href = url; link.download = "SectorIQ_Research_Report.pdf"; link.click(); URL.revokeObjectURL(url);
