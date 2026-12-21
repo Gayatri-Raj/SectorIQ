@@ -35,17 +35,21 @@ export default function Home() {
   const [researchResult, setResearchResult] = useState<{report:string; execution_trace: Array<{type:string;tool:string;arguments?:Record<string,unknown>}>} | null>(null);
   const [researchLoading, setResearchLoading] = useState(false);
   const [researchError, setResearchError] = useState("");
-  const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
+  const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim().replace(/\/$/, "");
+  function requireApiBase() {
+    if (!apiBase) throw new Error("The backend URL is not configured. Add NEXT_PUBLIC_API_BASE_URL in Vercel and redeploy.");
+    return apiBase;
+  }
 
   async function submitResearch() {
     if (!query.trim()) return;
     setResearchLoading(true); setResearchError(""); setResearchResult(null);
     try {
-      const response = await fetch(`${apiBase}/api/research`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: query.trim() }) });
+      const response = await fetch(`${requireApiBase()}/api/research`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: query.trim() }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.detail || "Research request failed.");
       setResearchResult(payload);
-    } catch (error) { setResearchError(error instanceof Error ? error.message : "Unable to reach the SectorIQ API."); }
+    } catch (error) { setResearchError(error instanceof TypeError ? `Could not connect to the SectorIQ API at ${apiBase || "an unconfigured URL"}. Check the Vercel API URL and Render CORS settings.` : error instanceof Error ? error.message : "Unable to reach the SectorIQ API."); }
     finally { setResearchLoading(false); }
   }
 
@@ -53,18 +57,18 @@ export default function Home() {
     setSelectedFile(file); setDatasetPreview(null); setQuantResult(null); setQuantError(""); setFileName(file?.name || "");
     if (!file) return;
     const body = new FormData(); body.append("file", file);
-    try { const response = await fetch(`${apiBase}/api/preview`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Could not read this dataset."); setDatasetPreview(payload); const numeric = payload.numeric_columns || []; const cols = payload.columns || []; setTimeColumn(cols.some((c:string)=>/year|date|period|quarter/i.test(c)) ? cols.find((c:string)=>/year|date|period|quarter/i.test(c)) : ""); setCategoryColumn(cols.find((c:string)=>!numeric.includes(c)) || ""); setValueColumn(numeric[0] || ""); setTotalColumn(""); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to preview dataset."); }
+    try { const response = await fetch(`${requireApiBase()}/api/preview`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Could not read this dataset."); setDatasetPreview(payload); const numeric = payload.numeric_columns || []; const cols = payload.columns || []; setTimeColumn(cols.some((c:string)=>/year|date|period|quarter/i.test(c)) ? cols.find((c:string)=>/year|date|period|quarter/i.test(c)) : ""); setCategoryColumn(cols.find((c:string)=>!numeric.includes(c)) || ""); setValueColumn(numeric[0] || ""); setTotalColumn(""); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to preview dataset."); }
   }
 
   async function runQuantAnalysis() {
     if (!selectedFile || !valueColumn) return; setQuantLoading(true); setQuantError(""); setQuantResult(null);
     const body = new FormData(); body.append("file", selectedFile); body.append("time_column", timeColumn); body.append("category_column", categoryColumn); body.append("value_column", valueColumn); body.append("total_column", totalColumn);
-    try { const response = await fetch(`${apiBase}/api/analyze`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Analysis failed."); setQuantResult(payload); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to analyse dataset."); } finally { setQuantLoading(false); }
+    try { const response = await fetch(`${requireApiBase()}/api/analyze`, { method: "POST", body }); const payload = await response.json(); if (!response.ok) throw new Error(payload.detail || "Analysis failed."); setQuantResult(payload); } catch(error) { setQuantError(error instanceof Error ? error.message : "Unable to analyse dataset."); } finally { setQuantLoading(false); }
   }
 
   async function downloadReport() {
     if (!researchResult?.report) return;
-    const response = await fetch(`${apiBase}/api/reports/research.pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report: researchResult.report }) });
+    const response = await fetch(`${requireApiBase()}/api/reports/research.pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report: researchResult.report }) });
     if (!response.ok) { setResearchError("PDF export failed. Please try again."); return; }
     const blob = await response.blob(); const url = URL.createObjectURL(blob);
     const link = document.createElement("a"); link.href = url; link.download = "SectorIQ_Research_Report.pdf"; link.click(); URL.revokeObjectURL(url);
@@ -88,12 +92,8 @@ export default function Home() {
         </button>
 
         <div className="sidebar-divider" />
-        <div className="workspace-label">YOUR WORK</div>
-        <div className="nav-item muted"><BookOpen size={18} /><span>Research library</span><span className="soon">SOON</span></div>
-        <div className="nav-item muted"><Layers3 size={18} /><span>Saved analyses</span><span className="soon">SOON</span></div>
 
         <div className="sidebar-bottom">
-          <div className="help-card"><div className="help-icon"><CircleHelp size={17} /></div><div><strong>Need a hand?</strong><p>Explore how SectorIQ works.</p></div><ChevronRight size={16} /></div>
           <div className="profile-row"><div className="profile-avatar">S</div><div><strong>SectorIQ</strong><p>Research workspace</p></div><Settings2 size={17} /></div>
         </div>
       </aside>
@@ -114,7 +114,7 @@ export default function Home() {
             <div className="hero-foot"><span>Independent research workspace</span><span>RESEARCH · DATA · PERSPECTIVE</span></div>
           </section>
 
-          <div className="page-heading"><div><div className="section-kicker">{workspace === "research" ? "DISCOVER & UNDERSTAND" : "MEASURE & COMPARE"}</div><h2>{workspace === "research" ? "Sector research" : "Quantitative analysis"}</h2><p>{workspace === "research" ? "Explore industries through structured research and reliable evidence." : "Turn structured datasets into meaningful market insights."}</p></div><button className="date-chip"><Activity size={15} /> Live workspace <ChevronDown size={14} /></button></div>
+          <div className="page-heading"><div><div className="section-kicker">{workspace === "research" ? "DISCOVER & UNDERSTAND" : "MEASURE & COMPARE"}</div><h2>{workspace === "research" ? "Sector research" : "Quantitative analysis"}</h2><p>{workspace === "research" ? "Explore industries through structured research and reliable evidence." : "Turn structured datasets into meaningful market insights."}</p></div></div>
 
           {workspace === "research" ? (
             <div className="research-grid">
@@ -130,9 +130,8 @@ export default function Home() {
               </section>
 
               <section className="surface output-card">
-                <div className="output-top"><div><div className="field-label">RESEARCH OUTPUT</div><h3>{researchResult ? "Your intelligence brief" : "Your intelligence brief"}</h3></div><span className="draft-tag">{researchLoading ? "IN PROGRESS" : researchResult ? "REPORT READY" : "AWAITING INPUT"}</span></div>
-                {researchResult ? <div className="report-content"><div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>{activeTab === "Summary" || activeTab === "Report" ? <article className="markdown-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{researchResult.report}</ReactMarkdown></article> : activeTab === "Key Insights" ? <div className="trace-list">{researchResult.execution_trace.map((step, index) => <div key={index}><strong>{step.type}: {step.tool}</strong><p>{step.arguments ? JSON.stringify(step.arguments) : "Tool completed."}</p></div>)}</div> : <p className="report-placeholder">Visualizations returned by the research agent will be displayed here when available.</p>}<button className="download-button" onClick={downloadReport}><FileText size={15}/> Download report as PDF</button></div> : <div className="empty-output"><div className="empty-illustration"><div className="empty-ring ring-one" /><div className="empty-ring ring-two" /><FileText size={30} /></div><h3>{researchLoading ? "Research is underway" : "Your report will appear here"}</h3><p>Submit a research objective to generate a structured sector intelligence report, backed by web research and your indexed documents.</p><div className="output-features"><span><Search size={14} /> Web research</span><span><BookOpen size={14} /> Document evidence</span><span><TrendingUp size={14} /> Market insights</span></div></div>}
-                {!researchResult && <div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>}
+                <div className="output-top"><div><div className="field-label">RESEARCH OUTPUT</div><h3>Your intelligence brief</h3></div><div className="output-actions"><span className="draft-tag">{researchLoading ? "IN PROGRESS" : researchResult ? "REPORT READY" : "AWAITING INPUT"}</span><button className="download-button" disabled={!researchResult?.report || researchLoading} onClick={downloadReport}><FileText size={15}/> Download PDF</button></div></div>
+                {researchResult ? <div className="report-content"><div className="result-tabs">{resultTabs.map(tab => <button key={tab} className={activeTab === tab ? "selected" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>{activeTab === "Summary" || activeTab === "Report" ? <article className="markdown-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{researchResult.report}</ReactMarkdown></article> : activeTab === "Key Insights" ? <div className="trace-list">{researchResult.execution_trace.map((step, index) => <div key={index}><strong>{step.type}: {step.tool}</strong><p>{step.arguments ? JSON.stringify(step.arguments) : "Tool completed."}</p></div>)}</div> : <p className="report-placeholder">Visualizations returned by the research agent will be displayed here when available.</p>}</div> : <div className="empty-output"><div className="empty-illustration"><div className="empty-ring ring-one" /><div className="empty-ring ring-two" /><FileText size={30} /></div><h3>{researchLoading ? "Research is underway" : "Your report will appear here"}</h3><p>Submit a research objective to generate a structured sector intelligence report, backed by web research and your indexed documents.</p><div className="output-features"><span><Search size={14} /> Web research</span><span><BookOpen size={14} /> Document evidence</span><span><TrendingUp size={14} /> Market insights</span></div></div>}
               </section>
             </div>
           ) : (
