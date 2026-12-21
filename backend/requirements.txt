@@ -1,5 +1,4 @@
 fastapi
-uvicorn[standard]
 python-multipart
 pandas
 numpy
@@ -11,10 +10,5 @@ langchain-core
 langchain-google-genai
 langchain-tavily
 langgraph
-pymupdf
-langchain-text-splitters
 chromadb
-sentence-transformers
-langchain-chroma
-fg-data-profiling
 openpyxl
