@@ -29,7 +29,7 @@ app.add_middleware(
     # Permit this project's Vercel preview deployments as their generated
     # deployment URLs change between builds. Keep the pattern scoped to this
     # SectorIQ project and account rather than allowing every Vercel site.
-    allow_origin_regex=r"https://sector-[a-z0-9-]+-gayatriraj\\.vercel\\.app",
+    allow_origin_regex=r"https://(?:sector-iq|sector-iq-gayatriraj|sector-[a-z0-9-]+-gayatriraj)\.vercel\.app",
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
