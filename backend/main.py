@@ -4,17 +4,19 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-import pandas as pd
 from dotenv import load_dotenv
 
 load_dotenv()
-import plotly.io as pio
+
+# Keep the API compatible with the Render environment variable already set
+# for this service, while also supporting Google's standard variable name.
+if not os.getenv("GOOGLE_API_KEY") and os.getenv("GEMINI_API_KEY"):
+    os.environ["GOOGLE_API_KEY"] = os.environ["GEMINI_API_KEY"]
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.encoders import jsonable_encoder
-
-from reports.pdf_generator import markdown_to_pdf
 
 app = FastAPI(title="SectorIQ API", version="1.0.0")
 
@@ -26,9 +28,6 @@ origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    # Permit this project's Vercel preview deployments as their generated
-    # deployment URLs change between builds. Keep the pattern scoped to this
-    # SectorIQ project and account rather than allowing every Vercel site.
     allow_origin_regex=r"https://(?:sector-iq|sector-iq-gayatriraj|sector-[a-z0-9-]+-gayatriraj)\.vercel\.app",
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
@@ -37,6 +36,11 @@ app.add_middleware(
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
+
+
+@app.get("/")
+def root():
+    return {"status": "ok", "service": "sectoriq-api", "health": "/health"}
 
 
 @app.get("/health")
@@ -65,6 +69,8 @@ def run_research(payload: dict):
 
 @app.post("/api/preview")
 async def preview_dataset(file: UploadFile = File(...)):
+    import pandas as pd
+
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail="Upload a CSV, XLS, or XLSX file.")
@@ -107,6 +113,9 @@ async def analyze_dataset(
     value_column: Optional[str] = Form(None),
     total_column: Optional[str] = Form(None),
 ):
+    from analysis.pipeline import run_analysis
+    import plotly.io as pio
+
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail="Upload a CSV, XLS, or XLSX file.")
@@ -123,7 +132,6 @@ async def analyze_dataset(
             temp.write(content)
             temp_path = temp.name
 
-        from analysis.pipeline import run_analysis
         result = run_analysis(
             file_path=temp_path,
             time_column=time_column or None,
@@ -160,6 +168,8 @@ async def analyze_dataset(
 
 @app.post("/api/reports/research.pdf")
 def export_research_pdf(payload: dict):
+    from reports.pdf_generator import markdown_to_pdf
+
     report = str(payload.get("report", "")).strip()
     if not report:
         raise HTTPException(status_code=400, detail="There is no research report to export.")
